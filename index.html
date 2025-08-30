@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harmony Health Tracker PWA</title>
+<link rel="manifest" href="manifest.json">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+  --primary: #6a9fb5; 
+  --secondary: #f1c27d;
+  --accent1: #c3e0dc;
+  --accent2: #f9d5e5;
+  --accent3: #f3eac2;
+  --text-dark: #333;
+  --bg: #f0f4f8;
+}
+body { margin:0; padding:20px; font-family:'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text-dark); }
+h1 { text-align:center; color: var(--primary); margin-bottom:10px; }
+.affirmation { text-align:center; font-size:18px; margin-bottom:20px; color: var(--secondary); font-weight:bold; opacity:0; transition: opacity 1s; }
+.dashboard { display:flex; flex-direction:column; gap:15px; }
+.card { border-radius:16px; padding:15px; display:flex; justify-content:space-between; align-items:center; font-size:16px; box-shadow:0 4px 10px rgba(0,0,0,0.1); transition: all 0.4s ease; }
+.waterCard { background: var(--accent1); }
+.exerciseCard { background: var(--accent2); }
+.meditationCard { background: var(--accent3); }
+.moodCard { background:#ffe5b4; }
+.done { transform: scale(1.05); opacity:1; }
+.notDone { transform: scale(1); opacity:0.7; }
+.buttons { text-align:center; margin:15px 0; display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+button { padding:12px 20px; font-size:16px; border:none; border-radius:12px; cursor:pointer; transition: transform 0.2s, background 0.2s; font-weight:bold; }
+button:hover { transform:scale(1.05); }
+.water { background: var(--primary); color:white; }
+.exercise { background: #f28b82; color:white; }
+.meditation { background: #bb86fc; color:white; }
+.mood { background: #ffb74d; color:white; }
+canvas { max-width:100%; background:white; border-radius:16px; padding:10px; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<h1>🌿 Harmony Health Tracker</h1>
+<div class="affirmation" id="affirmation"></div>
+
+<div class="dashboard">
+  <div class="card waterCard notDone">💧 Water: <span id="water">0</span> cups</div>
+  <div class="card exerciseCard notDone">🏋️ Exercise: <span id="exercise">No</span></div>
+  <div class="card meditationCard notDone">🧘 Meditation: <span id="meditation">No</span></div>
+  <div class="card moodCard">😊 Mood: <span id="mood">😐</span></div>
+</div>
+
+<div class="buttons">
+  <button class="water" onclick="logWater()">Add Water</button>
+  <button class="exercise" onclick="logExercise()">Mark Exercise</button>
+  <button class="meditation" onclick="logMeditation()">Mark Meditation</button>
+  <button class="mood" onclick="logMood()">Set Mood</button>
+</div>
+
+<div class="card">
+  <canvas id="progressChart"></canvas>
+</div>
+
+<div class="card">
+  <canvas id="moodChart"></canvas>
+</div>
+
+<script>
+// --- PWA Registration ---
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{ navigator.serviceWorker.register('service-worker.js').then(()=>{ console.log('Service Worker Registered'); }); });
+}
+
+// --- Affirmation ---
+const affirmations = [
+  "I am strong and healthy 💪",
+  "I choose happiness today 😊",
+  "I am grateful for my body and mind 🌿",
+  "Every step I take brings me closer to my goals 🏃‍♀️",
+  "I am in charge of my well-being 🌟"
+];
+const affElem = document.getElementById('affirmation');
+affElem.innerText = affirmations[Math.floor(Math.random()*affirmations.length)];
+setTimeout(()=>{ affElem.style.opacity = 1; }, 100);
+
+// --- Load Data ---
+let water = parseInt(localStorage.getItem('water')) || 0;
+let exerciseDone = JSON.parse(localStorage.getItem('exerciseDone')) || false;
+let meditationDone = JSON.parse(localStorage.getItem('meditationDone')) || false;
+let mood = localStorage.getItem('mood') || "😐";
+let moodHistory = JSON.parse(localStorage.getItem('moodHistory')) || ["😐","😐","😐","😐","😐","😐","😐"];
+
+// --- Dashboard Update ---
+function updateDashboard(){
+  document.getElementById('water').innerText = water;
+  document.getElementById('exercise').innerText = exerciseDone ? 'Yes ✅' : 'No';
+  document.getElementById('meditation').innerText = meditationDone ? 'Yes 🧘‍♀️' : 'No';
+  document.getElementById('mood').innerText = mood;
+
+  document.querySelector('.waterCard').className = `card waterCard ${water>0?'done':'notDone'}`;
+  document.querySelector('.exerciseCard').className = `card exerciseCard ${exerciseDone?'done':'notDone'}`;
+  document.querySelector('.meditationCard').className = `card meditationCard ${meditationDone?'done':'notDone'}`;
+
+  updateChart();
+  updateMoodChart();
+
+  localStorage.setItem('water', water);
+  localStorage.setItem('exerciseDone', exerciseDone);
+  localStorage.setItem('meditationDone', meditationDone);
+  localStorage.setItem('mood', mood);
+  localStorage.setItem('moodHistory', JSON.stringify(moodHistory));
+}
+
+// --- Chart.js Daily ---
+const ctx = document.getElementById('progressChart').getContext('2d');
+const progressChart = new Chart(ctx, {
+  type:'bar',
+  data:{
+    labels:['Water','Exercise','Meditation'],
+    datasets:[{label:'Today Progress', data:[water, exerciseDone?1:0, meditationDone?1:0], backgroundColor:['#6a9fb5','#f28b82','#bb86fc']}]
+  },
+  options:{ responsive:true, animation:{ duration:800 }, scales:{ y:{ beginAtZero:true, max:5, ticks:{stepSize:1} } } }
+});
+function updateChart(){ progressChart.data.datasets[0].data = [water, exerciseDone?1:0, meditationDone?1:0]; progressChart.update(); }
+
+// --- Chart.js Mood Weekly ---
+const moodCtx = document.getElementById('moodChart').getContext('2d');
+const moodChart = new Chart(moodCtx, {
+  type:'line',
+  data:{
+    labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+    datasets:[{label:'Mood (Emoji Index)', data:moodHistory.map(e=>emojiToNum(e)), borderColor:'#ffb74d', backgroundColor:'rgba(255,183,77,0.2)', fill:true, tension:0.3, pointRadius:10}]
+  },
+  options:{ responsive:true, animation:{ duration:1000 }, scales:{ y:{ beginAtZero:true, max:7, ticks:{ stepSize:1, callback: function(v){ return numToEmoji(v); } } } } }
+});
+function emojiToNum(e){ const map={'😃':7,'😊':6,'😐':5,'😔':4,'😢':3,'😡':2,'😌':6,'😴':5}; return map[e]||5; }
+function numToEmoji(n){ const map={7:'😃',6:'😊',5:'😐',4:'😔',3:'😢',2:'😡',1:'😴'}; return map[n]||'😐'; }
+function updateMoodChart(){ moodChart.data.datasets[0].data = moodHistory.map(e=>emojiToNum(e)); moodChart.update(); }
+
+// --- Actions ---
+function logWater(){ water+=1; animateButton('water'); updateDashboard(); }
+function logExercise(){ exerciseDone=true; animateButton('exercise'); updateDashboard(); }
+function logMeditation(){ meditationDone=true; animateButton('meditation'); updateDashboard(); }
+function logMood(){
+  const moods=['😃','😊','😐','😔','😢','😡','😌','😴'];
+  const choice = prompt('Pick your mood emoji for today:\n'+moods.join(' '), mood);
+  if(choice && moods.includes(choice)){ mood=choice; moodHistory.shift(); moodHistory.push(choice); }
+  animateButton('mood');
+  updateDashboard();
+}
+
+// --- Button Animation ---
+function animateButton(cls){
+  const btn = document.querySelector(`.${cls}`);
+  btn.style.transform='scale(1.2)';
+  setTimeout(()=>{ btn.style.transform='scale(1)'; },200);
+}
+
+updateDashboard();
+</script>
+
+</body>
+</html>
